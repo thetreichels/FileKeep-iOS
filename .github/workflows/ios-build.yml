@@ -11,6 +11,8 @@ jobs:
   build:
     runs-on: macos-15
     timeout-minutes: 60
+    permissions:
+      contents: write
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: "1"
       DOTNET_NOLOGO: "1"
@@ -125,3 +127,22 @@ jobs:
           name: FileKeep.Reader-device-unsigned
           path: FileKeep.Reader-device-unsigned.ipa
           if-no-files-found: warn
+
+      # Rolling prerelease: artifact downloads require GitHub sign-in even
+      # on a public repo, which blocks automated staging. A prerelease
+      # asset on a public repo downloads without auth. One rolling
+      # "ci-latest" prerelease, recreated at the current commit on every
+      # green main build (never on pull requests), so the tag, title and
+      # asset always describe the same build.
+      - name: Publish rolling ci-latest prerelease
+        if: success() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh release delete ci-latest --yes --cleanup-tag || true
+          gh release create ci-latest FileKeep.Reader-device-unsigned.ipa \
+            --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "CI latest (run $GITHUB_RUN_NUMBER)" \
+            --notes "Unsigned device IPA from run $GITHUB_RUN_NUMBER, commit $GITHUB_SHA. For sideloading; not a public release."
